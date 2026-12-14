@@ -6,7 +6,7 @@ Browser-based jet-racing arcade game built with vanilla JavaScript and Canvas 2D
 - **Multiplayer:** Optional Server-Sent Events (SSE) rooms for up to 8 racers.
 - **Zero dependencies:** No framework, no build step, no npm packages required.
 
-**Play / Demo:** `https://<your-vercel-app>.vercel.app`
+**Play / Demo:** https://sun-rush.vercel.app/
 
 ---
 
