@@ -1,0 +1,9 @@
+{
+  "name": "sun-rush",
+  "version": "1.5.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/game-logic.test.js tests/integration.test.js"
+  }
+}
