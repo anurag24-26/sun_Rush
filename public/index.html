@@ -8,12 +8,11 @@
 <meta property="og:description" content="Jet race before sunset. Solo or with friends. 120 seconds.">
 <meta property="og:url" content="https://sun-rush.vercel.app/">
 <meta property="og:image" content="https://sun-rush.vercel.app/og.png">
-<meta name="twitter:image" content="https://sun-rush.vercel.app/og.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Sun Rush">
 <meta name="twitter:description" content="Jet race before sunset. Solo or with friends. 120 seconds.">
-<meta name="twitter:image" content="/og.png">
+<meta name="twitter:image" content="https://sun-rush.vercel.app/og.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2228%22 fill=%22%23ffb45c%22/%3E%3Cpath d=%22M12 40 32 12l20 28H12Z%22 fill=%22%231b1038%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@500;700;800&display=swap">
 <style>
@@ -125,12 +124,23 @@ tr.me td{color:#7ef0ff;font-weight:700}
 <button data-k="ArrowUp" id="nitro" style="--c:#ffb45c"><svg viewBox="0 0 24 24"><path d="m4 13 8-8 8 8-3 2-5-5-5 5zm0 6 8-8 8 8-3 2-5-5-5 5z"/></svg>Nitro</button>
 </div>
 <script>
-// Fill in your Render URL before Vercel deploy. Unfilled placeholder counts as empty.
-const DEFAULT_BACKEND='https://<YOUR-RENDER-SERVICE>.onrender.com';
+const DEFAULT_BACKEND='';
 const hasDom=typeof document!=='undefined';
 const $=id=>hasDom?document.getElementById(id):null;
 const c=hasDom?$('c'):null;
 const g=c?c.getContext('2d'):null;
+if(g&&!g.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    r=Math.min(r,w/2,h/2);
+    this.moveTo(x+r,y);
+    this.arcTo(x+w,y,x+w,y+h,r);
+    this.arcTo(x+w,y+h,x,y+h,r);
+    this.arcTo(x,y+h,x,y,r);
+    this.arcTo(x,y,x+w,y,r);
+    this.closePath();
+    return this;
+  };
+}
 const LEN=30000,LIMIT=120,START_LIVES=2,MIN_X_GAP=1.35,MIN_Z_GAP=250,MAX_TRACK_X=4.2,keys={};
 let id,roomCode='',players=[],items=[],scenery=[],me,bot=null,mode='lobby',t0=0,raceStartAt=0,last=0,sent=0,msg='',msgT=0,W=1280,H=720;
 let soloMode=false,backendBase='',empPickupPost=Promise.resolve();
@@ -180,6 +190,13 @@ function togglePause(){
 function resetRunState(){setPause(false);empBusy=false;empPickupPost=Promise.resolve(true);watchId=null;if(hasDom)$('watchBox').hidden=true;clearTouchSteer()}
 function fireEmp(){
   const owner=me;empBusy=true;me.emp=0;
+  if(soloMode){
+    empBusy=false;
+    ring=1;
+    if(bot)bot.slow=Math.max(bot.slow||0,2.2);
+    say('EMP fired - SolarBot slowed!');
+    return;
+  }
   empPickupPost
     .then(ok=>ok||post('pos',{x:owner.x,z:owner.z,emp:1}))
     .then(ok=>ok&&post('emp'))
@@ -196,21 +213,20 @@ function fireEmp(){
        world_half = (.068/.36) * sc = 0.189 * sc
    The constants below reflect that derivation for each drawable kind.
 ====================================================================== */
-const JET_HALF=0.18;          // jet's drawn wingtip ~ 0.20; slightly forgiving
-const BRUSH_BAND=0.08;        // small buffer outside the solid edge
+const JET_HALF=0.18;
+const BRUSH_BAND=0.08;
 const FOOT={
-  block:0.19,     // box() +/-w  -> 0.189 world @ scale 1
-  mover:0.19,     // same box
-  mill:0.14,      // tower only; blades are cosmetic
-  tree:0.21,      // canopy half-width 1.1025w -> 0.208 (scenery only, not road)
-  mountain:0.33,  // base half-width 1.75w -> 0.331 (scenery only, not road)
-  life:0.24,      // pickup: generous
+  block:0.19,
+  mover:0.19,
+  mill:0.14,
+  tree:0.21,
+  mountain:0.33,
+  life:0.24,
   nitro:0.28,
   emp:0.28,
 };
 const footOf=k=>FOOT[k]||FOOT.block;
 
-// 'clean' | 'brush' | 'crash' for a lateral gap in world-x and object scale.
 function lateralHit(kind,gap,scale){
   const sc=scale||1;
   const half=footOf(kind)*sc+JET_HALF;
@@ -242,7 +258,6 @@ function build(seed){
   const r=rng(seed%2147483646+1);
   items=[];scenery=[];let lifeCount=0;
 
-  // Scenery: decorative only, strictly OUTSIDE the corridor, never collidable.
   const EDGE=MAX_TRACK_X+1.6;
   for(let z=900;z<LEN+1500;z+=520){
     for(const side of [-1,1]){
@@ -253,7 +268,6 @@ function build(seed){
     if(z%1560<520){scenery.push({z,x:(r()-.5)*1.2,k:'arch',sc:1,used:true})}
   }
 
-  // Road obstacles: ONLY small, dodgeable kinds inside the corridor.
   const ROAD=['block','mover','mill'];
   for(let z=1400;z<LEN-500;z+=310){
     const rowCount=r()<.45?2:1;
@@ -323,7 +337,7 @@ function startSoloRace(){
   const seed=(Math.random()*2147483646|0)+1;
   build(seed);
   me={x:0,z:0,v:0,nitro:50,emp:0,slow:0,invuln:0,lives:START_LIVES,eliminated:false,score:0,clean:0};
-  bot={id:-99,name:'SolarBot',x:0,z:0,v:395,score:0,racing:true,eliminated:false,time:null,isBot:true,phase:(seed%100)*.1};
+  bot={id:-99,name:'SolarBot',x:0,z:0,v:395,score:0,racing:true,eliminated:false,time:null,isBot:true,phase:(seed%100)*.1,slow:0};
   trail=[];bank=camX=acc=0;fov=1;shake=ring=burst=0;wasBoost=false;prev={x:0,z:0};view={x:0,z:0};
   pendingStart=false;setAgain(false);
   resetRunState();mode='race';raceStartAt=Date.now()+3000;t0=performance.now()+3000;
@@ -399,7 +413,7 @@ function bootDom(){
         me={x:0,z:0,v:0,nitro:50,emp:0,slow:0,invuln:0,lives:START_LIVES,eliminated:false,score:0,clean:0};
         const hasRealPeer=players.some(p=>p.id!==id&&!p.isBot);
         bot=(m.bot!==false&&($('botToggle')?.checked!==false)&&!hasRealPeer)
-          ?{id:-99,name:'SolarBot',x:0,z:0,v:395,score:0,racing:true,eliminated:false,time:null,isBot:true,phase:(m.seed%100)*.1}
+          ?{id:-99,name:'SolarBot',x:0,z:0,v:395,score:0,racing:true,eliminated:false,time:null,isBot:true,phase:(m.seed%100)*.1,slow:0}
           :null;
         trail=[];bank=camX=acc=0;fov=1;shake=ring=burst=0;wasBoost=false;prev={x:0,z:0};view={x:0,z:0};
         pendingStart=false;setAgain(false);resetRunState();
@@ -505,8 +519,11 @@ function updateBot(dt,time){
   if(!bot||!bot.racing||bot.eliminated)return;
   bot.phase+=dt*1.1;
   bot.x=Math.max(-MAX_TRACK_X,Math.min(MAX_TRACK_X,Math.sin(bot.phase)*2.6));
-  const targetV=385+Math.sin(bot.phase*.7)*45;
-  bot.v+=(targetV-bot.v)*Math.min(1,dt*2);
+  if(bot.slow>0)bot.slow=Math.max(0,bot.slow-dt);
+  const slowed=bot.slow>0;
+  const baseV=slowed?165:385;
+  const targetV=baseV+Math.sin(bot.phase*.7)*(slowed?15:45);
+  bot.v+=(targetV-bot.v)*Math.min(1,dt*(slowed?4:2));
   bot.z=Math.min(LEN,bot.z+bot.v*dt);
   bot.score+=(bot.v*dt)/10*1.4;
   if(bot.z>=LEN&&bot.time==null){bot.time=time;bot.racing=false}
@@ -657,14 +674,87 @@ function mill(x,y,w,a){
   for(let i=0;i<4;i++){g.rotate(Math.PI/2);poly(i%2?'#4a466b':'#f2e6da',[0,0],[w*2.8,-w*.25],[w*2.8,w*.45])}
   g.restore();
 }
+function nitroPickup(x,y,w,now){
+  const bob=Math.sin(now/160)*w*.12;
+  const pulse=.5+.5*Math.sin(now/100);
+  g.save();
+  g.translate(x,y-w*.55+bob);
+  disc(0,0,w*1.35,`rgba(63,230,255,${.32+pulse*.18})`,'rgba(63,230,255,0)');
+  g.fillStyle='rgba(18,10,34,.55)';
+  g.beginPath();g.ellipse(0,w*.55,w*.48,w*.16,0,0,Math.PI*2);g.fill();
+  g.save();
+  g.rotate(-.28);
+  const bw=w*.34,bh=w*.62;
+  const bg=g.createLinearGradient(-bw,0,bw,0);
+  bg.addColorStop(0,'#ff7b3d');
+  bg.addColorStop(.35,'#ffd28a');
+  bg.addColorStop(.65,'#ff9d42');
+  bg.addColorStop(1,'#9c3c19');
+  g.fillStyle=bg;
+  g.beginPath();
+  g.roundRect(-bw,-bh*.75,bw*2,bh*1.55,bw*.35);
+  g.fill();
+  g.fillStyle='#1c1b33';
+  g.beginPath();g.roundRect(-bw*.82,-bh*.2,bw*1.64,bh*.78,bw*.14);g.fill();
+  g.fillStyle='#ffd27a';
+  g.font=`800 ${Math.max(8,w*.24)}px system-ui`;
+  g.fillText('N2O',0,bh*.22);
+  g.fillStyle='#d9c8c0';
+  g.beginPath();g.roundRect(-bw*.55,-bh*.95,bw*1.1,bh*.22,bw*.1);g.fill();
+  g.fillStyle='#7ef0ff';
+  g.beginPath();g.roundRect(-bw*.25,-bh*1.18,bw*.5,bh*.24,bw*.08);g.fill();
+  g.strokeStyle='rgba(126,240,255,.85)';g.lineWidth=Math.max(1.5,w*.07);
+  g.beginPath();g.moveTo(-bw*.9,-bh*.52);g.lineTo(bw*.9,-bh*.52);g.stroke();
+  g.beginPath();g.moveTo(-bw*.9,bh*.68);g.lineTo(bw*.9,bh*.68);g.stroke();
+  g.restore();
+  g.fillStyle='#7ef0ff';
+  g.font='800 12px system-ui';
+  g.fillText('+NITRO',0,w*.86);
+  g.restore();
+}
+function empPickup(x,y,w,now){
+  const bob=Math.sin(now/170)*w*.12;
+  const pulse=.5+.5*Math.sin(now/90);
+  g.save();
+  g.translate(x,y-w*.55+bob);
+  disc(0,0,w*1.4,`rgba(248,255,122,${.28+pulse*.2})`,'rgba(248,255,122,0)');
+  g.fillStyle='rgba(18,10,34,.55)';
+  g.beginPath();g.ellipse(0,w*.55,w*.5,w*.17,0,0,Math.PI*2);g.fill();
+  g.save();
+  g.rotate(now/600);
+  g.strokeStyle=`rgba(248,255,122,${.55+pulse*.35})`;
+  g.lineWidth=Math.max(1.5,w*.08);
+  g.beginPath();g.ellipse(0,0,w*.95,w*.42,0,0,Math.PI*2);g.stroke();
+  g.strokeStyle='rgba(110,232,255,.6)';
+  g.beginPath();g.ellipse(0,0,w*.75,w*.75,0,0,Math.PI*2);g.stroke();
+  g.restore();
+  const bw=w*.46;
+  const cg=g.createLinearGradient(-bw,-bw,bw,bw);
+  cg.addColorStop(0,'#485578');
+  cg.addColorStop(.5,'#1c1b33');
+  cg.addColorStop(1,'#0f0e1f');
+  g.fillStyle=cg;
+  g.beginPath();g.roundRect(-bw,-bw*.85,bw*2,bw*1.7,bw*.32);g.fill();
+  g.fillStyle=`rgba(248,255,122,${.75+pulse*.25})`;
+  g.beginPath();g.roundRect(-bw*.62,-bw*.38,bw*1.24,bw*.76,bw*.16);g.fill();
+  g.strokeStyle='#1c1b33';g.lineWidth=Math.max(1,w*.06);
+  for(const dx of[-.35,0,.35]){
+    g.beginPath();g.moveTo(bw*dx,-bw*.38);g.lineTo(bw*dx,bw*.38);g.stroke();
+  }
+  g.fillStyle='#7ef0ff';
+  g.beginPath();g.moveTo(-bw*1.1,0);g.lineTo(-bw*1.5,-bw*.25);g.lineTo(-bw*1.2,w*.02);g.fill();
+  g.beginPath();g.moveTo(bw*1.1,0);g.lineTo(bw*1.5,-bw*.25);g.lineTo(bw*1.2,w*.02);g.fill();
+  g.fillStyle='#f8ff7a';
+  g.font='800 12px system-ui';
+  g.fillText('EMP',0,w*.86);
+  g.restore();
+}
 function obstacle(o,dz,time,now){
   const p=proj(ox(o,time),dz),sc=o.scale||1,w=W*.068*p.s*fov*sc;
   if(o.k==='life')lifelineKey(p.x,p.y,w*1.05,now);
-  else if(o.k==='nitro'||o.k==='emp'){
-    const col=o.k==='emp'?'#f8ff7a':'#3fe6ff';
-    for(let i=0;i<3;i++){g.strokeStyle=col;g.lineWidth=Math.max(1,w*(.18-i*.04));g.beginPath();g.ellipse(p.x,p.y,w*(1.5-i*.45+.08*Math.sin(now/120+i)),w*(.55-i*.16),0,0,7);g.stroke()}
-    g.fillStyle='#1c1b33';g.fillText(o.k==='emp'?'EMP':'N',p.x,p.y-w*.7);
-  }else if(o.k==='mover')box(p.x,p.y,w,w*1.3);
+  else if(o.k==='nitro')nitroPickup(p.x,p.y,w,now);
+  else if(o.k==='emp')empPickup(p.x,p.y,w,now);
+  else if(o.k==='mover')box(p.x,p.y,w,w*1.3);
   else if(o.k==='mill')mill(p.x,p.y,w,now/900+o.p);
   else box(p.x,p.y,w,w*2.2);
 }
