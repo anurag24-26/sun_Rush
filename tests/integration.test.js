@@ -55,7 +55,7 @@ test('backend order, plain URL detect, solo race again',async()=>{
   assert.equal(v.game.getState().pendingStart,false);
   assert.notEqual(v.get('again').textContent,'Waiting for room...');
   assert.equal(v.get('scorecard').hidden,true);
-  const m=await client(true,code.replace('https://<YOUR-RENDER-SERVICE>.onrender.com','https://r.test'),'app.vercel.app');
+  const m=await client(true,code.replace("const DEFAULT_BACKEND='';","const DEFAULT_BACKEND='https://r.test';"),'app.vercel.app');
   assert.deepEqual(m.calls[0].slice(0,2),['https://r.test/events','HEAD']);
 });
 
@@ -78,4 +78,17 @@ test('SSE disconnect integration',{timeout:40000},async()=>{
   console.log('after B done busy:',room.busy);
   assert.equal(room.busy,false);
   b.req.destroy();await sleep(100);server.closeAllConnections();server.close();
+});
+
+test('solo: no backend, mystery boxes, jump key and EMP slow bot', async () => {
+  const c = await client(false); c.go();
+  const st = c.game.getState();
+  assert.equal(st.mode, 'race');
+  assert.ok(st.items.filter(o => o.k === 'mystery').length >= 4);
+  assert.ok(st.items.some(o => o.k === 'hurdle'));
+  c.game.setState({ me: { x: 0, z: 100, v: 400, nitro: 50, emp: 1, slow: 0, invuln: 0, lives: 2, eliminated: false, score: 0, clean: 0, jump: 0, jumps: 1 }, bot: { ...st.bot, z: 0, slow: 0 } });
+  c.game.key(' ' === ' ' ? 'jump' : '', true);
+  assert.ok(c.game.getState().me.jump > 0);
+  c.game.key('e', true);
+  assert.ok(c.game.getState().bot.slow > 0);
 });

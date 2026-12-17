@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 - 2026-12-17
+
+- Track: 3-lane road (lanes -2.4, 0, 2.4), kerbs, guardrails, banded surface. Bounds stay +-MAX_TRACK_X.
+- Hurdles: new `hurdle` kind (low, jumpable), striped walls and movers. Drawn width comes from `drawHalfWidth`, equal to FOOT (hurdle 0.22, block 0.19).
+- `?` mystery box: 4-8 per run, seeded. Grants EMP or JUMP (fixed per box by its seed phase).
+- Jump: Space or on-screen Jump button, 1 charge per `?` (max 3), 3.4s airtime, skips all obstacle collisions, boundary clamp kept. Shift/ArrowUp = Nitro. HUD shows charges and air time.
+- Solo: waves at 10 km and 20 km (faster SolarBot), bot speed bursts and EMP (dodged by jumping), rising obstacle density, +120 for air clears, +40 near misses.
+- Smoothness: dt cap 0.05, accumulator clamp, pooled draw list, cached gradients and HUD text, minimap at 10Hz and only on change.
+
 ## 1.5.1 - 2026-12-14
 
 - Added `DEFAULT_BACKEND`; plain public URL can use multiplayer. Localhost/LAN use same origin.

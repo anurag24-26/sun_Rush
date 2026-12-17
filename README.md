@@ -21,3 +21,11 @@ Browser-based jet-racing arcade game built with vanilla JavaScript and Canvas 2D
 
 ```bash
 node server.js
+
+
+## Controls (1.6.0)
+
+- Steer: Left/Right or A/D, or tap screen halves.
+- Jump: Space or Jump button. Needs a charge from a `?` box. 3.4s airborne, passes over every obstacle.
+- Nitro: Shift or ArrowUp. EMP: E. Pause (solo): P.
+- `?` box gives EMP or a Jump charge.

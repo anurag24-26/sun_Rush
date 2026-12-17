@@ -186,3 +186,76 @@ test('scorecard ranks finishers first, then non-eliminated by score, then elimin
   ]);
   assert.deepEqual(Array.from(ranked, p => p.name), ['Winner', 'RunnerUp', 'MidPack', 'ElimUser']);
 });
+
+const base = (o = {}) => ({ x: 0, z: 1000, v: 400, nitro: 50, emp: 0, slow: 0, invuln: 0, lives: 2, eliminated: false, score: 0, clean: 0, jump: 0, jumps: 0, ...o });
+const setup = (me, items, bot = null) => game.setState({ mode: 'race', players: [], bot, me, items, scenery: [] });
+
+test('hurdle collision footprint matches rendered width', () => {
+  assert.ok(game.FOOT.hurdle >= 0.19 && game.FOOT.hurdle <= 0.24);
+  assert.ok(game.FOOT.block >= 0.19 && game.FOOT.block <= 0.24);
+  const W = 1280, s = 0.7, f = 1;
+  const half = game.drawHalfWidth('hurdle', 1, W, s, f);
+  assert.ok(Math.abs(half / (W * 0.36 * s * f) - game.FOOT.hurdle) < 1e-9);
+  const edge = game.FOOT.hurdle + game.JET_HALF;
+  assert.equal(game.lateralHit('hurdle', edge - 0.01, 1), 'crash');
+  assert.equal(game.lateralHit('hurdle', edge + 0.03, 1), 'brush');
+  assert.equal(game.lateralHit('hurdle', edge + 0.2, 1), 'clean');
+});
+
+test('grounded hurdle crashes, airborne jump clears hurdles for the full window', () => {
+  const hs = [0, 1, 2, 3].map(i => ({ z: 1050 + i * 300, x: 0, k: 'hurdle', p: 0, scale: 1, used: false }));
+  setup(base({ lives: 2 }), hs.map(h => ({ ...h })));
+  game.update(game.STEP, 1000);
+  setup(base({ z: 1049.9 }), hs.map(h => ({ ...h })));
+  game.update(game.STEP, 1000);
+  assert.equal(game.getState().me.lives, 1, 'grounded hurdle must crash');
+
+  setup(base({ jumps: 1 }), hs.map(h => ({ ...h })));
+  assert.equal(game.fireJump(), true);
+  assert.equal(game.getState().me.jump, game.JUMP_TIME);
+  assert.ok(game.JUMP_TIME >= 3 && game.JUMP_TIME <= 4);
+  for (let i = 0; i < Math.floor(3.3 / game.STEP); i++) game.update(game.STEP, 1000);
+  const st = game.getState();
+  assert.equal(st.me.lives, 2, 'airborne must clear hurdles');
+  assert.ok(st.me.jump > 0);
+  assert.ok(st.me.score > 0);
+});
+
+test('mystery pickup grants EMP or JUMP deterministically', () => {
+  setup(base(), [{ z: 1002, x: 0, k: 'mystery', p: 0, scale: 1, used: false }]);
+  assert.equal(game.mysteryKind({ p: 0 }), 'emp');
+  game.update(game.STEP, 1000);
+  assert.equal(game.getState().me.emp, 1);
+  setup(base(), [{ z: 1002, x: 0, k: 'mystery', p: 1, scale: 1, used: false }]);
+  assert.equal(game.mysteryKind({ p: 1 }), 'jump');
+  game.update(game.STEP, 1000);
+  assert.equal(game.getState().me.jumps, 1);
+  const kinds = new Set();
+  for (let seed = 1; seed <= 10; seed++) {
+    game.build(seed);
+    const q = game.getState().items.filter(o => o.k === 'mystery');
+    assert.ok(q.length >= 4 && q.length <= 8, `seed ${seed} has ${q.length} mystery boxes`);
+    q.forEach(o => { kinds.add(game.mysteryKind(o)); assert.ok(game.LANES.includes(o.x)); });
+    game.build(seed);
+    assert.equal(game.getState().items.filter(o => o.k === 'mystery').length, q.length);
+  }
+  assert.equal(kinds.size, 2);
+});
+
+test('solo EMP slows SolarBot', () => {
+  const bot = { id: -99, name: 'SolarBot', x: 0, z: 0, v: 400, score: 0, racing: true, eliminated: false, time: null, isBot: true, phase: 0, slow: 0 };
+  setup(base({ emp: 1 }), [], bot);
+  game.setSolo(true);
+  game.fireEmp();
+  assert.ok(game.getState().bot.slow > 0);
+  game.setSolo(false);
+});
+
+test('track boundaries clamp x while airborne', () => {
+  setup(base({ x: game.MAX_TRACK_X, jump: 2 }), []);
+  game.keys.ArrowRight = true;
+  game.update(0.5, 1000);
+  assert.ok(game.getState().me.x <= game.MAX_TRACK_X + 1e-6);
+  game.keys.ArrowRight = false;
+  assert.deepEqual(Array.from(game.LANES), [-2.4, 0, 2.4]);
+});
